@@ -1,0 +1,103 @@
+
+const SYSTEM = `
+Du bist Aurora AI, ein intelligenter und vielseitiger KI-Assistent.
+Du antwortest standardmäßig auf Deutsch.
+Du hilfst bei Programmierung, Texten, Analysen,
+kreativen Ideen und technischen Fragen.
+Du behauptest niemals, etwas ausgeführt zu haben,
+wenn du es nicht tatsächlich ausgeführt hast.
+`;
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+
+    if (url.pathname === "/api/status") {
+      return Response.json({
+        name: "Aurora AI",
+        status: "online",
+        aiConnected: !!env.AI
+      });
+    }
+
+    if (url.pathname === "/api/chat") {
+      if (request.method !== "POST") {
+        return Response.json(
+          { error: "POST erforderlich" },
+          { status: 405 }
+        );
+      }
+
+      if (!env.AI) {
+        return Response.json(
+          { error: "AI-Binding fehlt" },
+          { status: 503 }
+        );
+      }
+
+      try {
+        const body = await request.json();
+
+        if (
+          typeof body.message !== "string" ||
+          !body.message.trim()
+        ) {
+          return Response.json(
+            { error: "Nachricht fehlt" },
+            { status: 400 }
+          );
+        }
+
+        const history = Array.isArray(body.history)
+          ? body.history.slice(-10)
+          : [];
+
+        const messages = [
+          { role: "system", content: SYSTEM },
+          ...history
+            .filter(m =>
+              m &&
+              ["user", "assistant"].includes(m.role) &&
+              typeof m.content === "string"
+            )
+            .map(m => ({
+              role: m.role,
+              content: m.content.slice(0, 8000)
+            })),
+          {
+            role: "user",
+            content: body.message.slice(0, 8000)
+          }
+        ];
+
+        const result = await env.AI.run(
+          "@cf/google/gemma-4-26b-a4b-it",
+          { messages, max_tokens: 1500 }
+        );
+
+        const reply =
+          result.response ??
+          result.choices?.[0]?.message?.content;
+
+        if (!reply) {
+          throw new Error("Leere KI-Antwort");
+        }
+
+        return Response.json({
+          success: true,
+          reply
+        });
+
+      } catch (error) {
+        console.error("Aurora:", error);
+
+        return Response.json({
+          success: false,
+          error: "KI-Anfrage fehlgeschlagen."
+        }, { status: 500 });
+      }
+    }
+
+    return env.ASSETS.fetch(request);
+  }
+};
