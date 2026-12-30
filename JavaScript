@@ -1,0 +1,21 @@
+
+async function auroraChat(message, history = []) {
+  const response = await fetch("/api/chat", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      message,
+      history
+    })
+  });
+
+  const data = await response.json();
+
+  if (!response.ok || !data.success) {
+    throw new Error(data.error || "Aurora ist nicht erreichbar.");
+  }
+
+  return data.reply;
+}
